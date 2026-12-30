@@ -1,0 +1,361 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core security & validation primitives
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isAuthenticated() {
+      return isSignedIn();
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwnerUid(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function isValidHealthCheck(data, expectedUid) {
+      return data.keys().hasAll(['uid', 'status', 'checkedAt']) &&
+        data.keys().hasOnly(['uid', 'status', 'checkedAt']) &&
+        data.uid is string &&
+        isValidId(data.uid) &&
+        data.uid == expectedUid &&
+        data.uid == request.auth.uid &&
+        data.status == 'ok' &&
+        data.checkedAt is timestamp &&
+        data.checkedAt == request.time;
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['userId', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'displayName', 'avatarUrl', 'role', 'createdAt', 'updatedAt']) &&
+        data.userId is string &&
+        data.userId == userId &&
+        data.userId == request.auth.uid &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 120 &&
+        (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 512)) &&
+        data.role == 'USER' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['userId', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'email', 'timezone', 'createdAt', 'updatedAt']) &&
+        data.userId is string &&
+        data.userId == userId &&
+        data.userId == request.auth.uid &&
+        data.email is string &&
+        data.email.size() >= 3 &&
+        data.email.size() <= 254 &&
+        (!('timezone' in data) || (data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProfile(data) {
+      return data.keys().hasAll(['userId', 'name', 'timezone', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'name', 'timezone', 'createdAt', 'updatedAt']) &&
+        data.userId is string &&
+        data.userId == request.auth.uid &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 120 &&
+        data.timezone is string &&
+        data.timezone.size() >= 1 &&
+        data.timezone.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSocialAccount(data) {
+      return data.keys().hasAll(['userId', 'provider', 'handle', 'disabled', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'provider', 'handle', 'disabled', 'createdAt', 'updatedAt']) &&
+        data.userId is string &&
+        data.userId == request.auth.uid &&
+        data.provider is string &&
+        data.provider.size() >= 1 &&
+        data.provider.size() <= 40 &&
+        data.handle is string &&
+        data.handle.size() >= 1 &&
+        data.handle.size() <= 120 &&
+        data.disabled is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPost(data) {
+      return data.keys().hasAll(['userId', 'accountId', 'state', 'content', 'publishDate', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'accountId', 'state', 'content', 'publishDate', 'createdAt', 'updatedAt']) &&
+        data.userId is string &&
+        data.userId == request.auth.uid &&
+        data.accountId is string &&
+        isValidId(data.accountId) &&
+        data.state in ['DRAFT', 'QUEUE', 'PUBLISHED', 'ERROR'] &&
+        data.content is string &&
+        data.content.size() <= 10000 &&
+        data.publishDate is string &&
+        data.publishDate.size() >= 10 &&
+        data.publishDate.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMedia(data) {
+      return data.keys().hasAll(['userId', 'name', 'storagePath', 'mimeType', 'fileSize', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'name', 'storagePath', 'mimeType', 'fileSize', 'createdAt']) &&
+        data.userId is string &&
+        data.userId == request.auth.uid &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 255 &&
+        data.storagePath is string &&
+        data.storagePath.size() >= 1 &&
+        data.storagePath.size() <= 512 &&
+        data.mimeType is string &&
+        data.mimeType.size() >= 3 &&
+        data.mimeType.size() <= 120 &&
+        data.fileSize is number &&
+        data.fileSize >= 0 &&
+        data.fileSize <= 536870912 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAnalytic(data) {
+      return data.keys().hasAll(['userId', 'accountId', 'metric', 'value', 'recordedAt']) &&
+        data.keys().hasOnly(['userId', 'accountId', 'metric', 'value', 'recordedAt']) &&
+        data.userId is string &&
+        data.userId == request.auth.uid &&
+        data.accountId is string &&
+        isValidId(data.accountId) &&
+        data.metric is string &&
+        data.metric.size() >= 1 &&
+        data.metric.size() <= 64 &&
+        data.value is number &&
+        data.recordedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'title', 'body', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'title', 'body', 'read', 'createdAt']) &&
+        data.userId is string &&
+        data.userId == request.auth.uid &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 160 &&
+        data.body is string &&
+        data.body.size() >= 1 &&
+        data.body.size() <= 1000 &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSetting(data, settingId) {
+      return data.keys().hasAll(['userId', 'sendSuccessEmails', 'sendFailureEmails', 'sendStreakEmails', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'sendSuccessEmails', 'sendFailureEmails', 'sendStreakEmails', 'updatedAt']) &&
+        data.userId is string &&
+        data.userId == settingId &&
+        data.userId == request.auth.uid &&
+        data.sendSuccessEmails is bool &&
+        data.sendFailureEmails is bool &&
+        data.sendStreakEmails is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    // Isolated connectivity verification collection (never mixes with user data)
+    match /healthChecks/{userId} {
+      allow get: if isValidId(userId) && isOwnerUid(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwnerUid(userId) && isValidHealthCheck(incoming(), userId);
+      allow update: if isValidId(userId) &&
+        isOwnerUid(userId) &&
+        isValidHealthCheck(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'status', 'checkedAt']);
+      allow delete: if isValidId(userId) && isOwnerUid(userId);
+    }
+
+    // Core user profile (no PII) + isolated PII subcollection
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwnerUid(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        isOwnerUid(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isOwnerUid(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().role == existing().role &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarUrl', 'updatedAt']);
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwnerUid(userId);
+        allow list: if isValidId(userId) && isOwnerUid(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidId(docId) &&
+          isOwnerUid(userId) &&
+          isValidUserPrivate(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) &&
+          isValidId(docId) &&
+          isOwnerUid(userId) &&
+          isValidUserPrivate(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'timezone', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    match /profiles/{profileId} {
+      allow get: if isValidId(profileId) && isOwnerUid(existing().userId);
+      allow list: if isAuthenticated() && existing().userId == request.auth.uid;
+      allow create: if isValidId(profileId) &&
+        isAuthenticated() &&
+        isValidProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(profileId) &&
+        isOwnerUid(existing().userId) &&
+        isValidProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'timezone', 'updatedAt']);
+      allow delete: if isValidId(profileId) && isOwnerUid(existing().userId);
+    }
+
+    match /socialAccounts/{accountId} {
+      allow get: if isValidId(accountId) && isOwnerUid(existing().userId);
+      allow list: if isAuthenticated() && existing().userId == request.auth.uid;
+      allow create: if isValidId(accountId) &&
+        isAuthenticated() &&
+        isValidSocialAccount(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(accountId) &&
+        isOwnerUid(existing().userId) &&
+        isValidSocialAccount(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().provider == existing().provider &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['handle', 'disabled', 'updatedAt']);
+      allow delete: if isValidId(accountId) && isOwnerUid(existing().userId);
+    }
+
+    match /posts/{postId} {
+      allow get: if isValidId(postId) && isOwnerUid(existing().userId);
+      allow list: if isAuthenticated() && existing().userId == request.auth.uid;
+      allow create: if isValidId(postId) &&
+        isAuthenticated() &&
+        isValidPost(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/socialAccounts/$(incoming().accountId)) &&
+        get(/databases/$(database)/documents/socialAccounts/$(incoming().accountId)).data.userId == request.auth.uid;
+      allow update: if isValidId(postId) &&
+        isOwnerUid(existing().userId) &&
+        existing().state != 'PUBLISHED' &&
+        isValidPost(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().accountId == existing().accountId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['content', 'publishDate', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['state', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['content', 'publishDate', 'state', 'updatedAt'])
+        );
+      allow delete: if isValidId(postId) && isOwnerUid(existing().userId);
+    }
+
+    match /media/{mediaId} {
+      allow get: if isValidId(mediaId) && isOwnerUid(existing().userId);
+      allow list: if isAuthenticated() && existing().userId == request.auth.uid;
+      allow create: if isValidId(mediaId) &&
+        isAuthenticated() &&
+        isValidMedia(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(mediaId) && isOwnerUid(existing().userId);
+    }
+
+    match /analytics/{metricId} {
+      allow get: if isValidId(metricId) && isOwnerUid(existing().userId);
+      allow list: if isAuthenticated() && existing().userId == request.auth.uid;
+      allow create: if isValidId(metricId) &&
+        isAuthenticated() &&
+        isValidAnalytic(incoming()) &&
+        incoming().recordedAt == request.time &&
+        exists(/databases/$(database)/documents/socialAccounts/$(incoming().accountId)) &&
+        get(/databases/$(database)/documents/socialAccounts/$(incoming().accountId)).data.userId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(metricId) && isOwnerUid(existing().userId);
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isOwnerUid(existing().userId);
+      allow list: if isAuthenticated() && existing().userId == request.auth.uid;
+      allow create: if isValidId(notificationId) &&
+        isAuthenticated() &&
+        isValidNotification(incoming()) &&
+        incoming().read == false &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId) &&
+        isOwnerUid(existing().userId) &&
+        isValidNotification(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().title == existing().title &&
+        incoming().body == existing().body &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidId(notificationId) && isOwnerUid(existing().userId);
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isOwnerUid(settingId);
+      allow list: if false;
+      allow create: if isValidId(settingId) &&
+        isOwnerUid(settingId) &&
+        isValidSetting(incoming(), settingId) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) &&
+        isOwnerUid(settingId) &&
+        isValidSetting(incoming(), settingId) &&
+        incoming().userId == existing().userId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['sendSuccessEmails', 'sendFailureEmails', 'sendStreakEmails', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}

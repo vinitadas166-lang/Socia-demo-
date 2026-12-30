@@ -1,0 +1,7 @@
+[install]
+peer = false
+
+[install.cache]
+disable = true
+
+

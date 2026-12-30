@@ -1,0 +1,33 @@
+{
+  "compileOnSave": false,
+  "compilerOptions": {
+    "rootDir": ".",
+    "sourceMap": true,
+    "declaration": false,
+    "moduleResolution": "bundler",
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "strict": false,
+    "strictNullChecks": false,
+    "strictPropertyInitialization": false,
+    "noImplicitAny": false,
+    "target": "es2022",
+    "module": "esnext",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "skipLibCheck": true,
+    "skipDefaultLibCheck": true,
+    "baseUrl": ".",
+    "paths": {
+      "@gitroom/frontend/*": ["apps/frontend/src/*"],
+      "@gitroom/helpers/*": ["libraries/helpers/src/*"],
+      "@gitroom/nestjs-libraries/*": ["libraries/nestjs-libraries/src/*"],
+      "@gitroom/react/*": ["libraries/react-shared-libraries/src/*"],
+      "@copilotkit/react-core": ["apps/frontend/src/lib/copilotkit-stub.tsx"],
+      "@copilotkit/react-ui": ["apps/frontend/src/lib/copilotkit-stub.tsx"],
+      "@copilotkit/react-textarea": ["apps/frontend/src/lib/copilotkit-stub.tsx"],
+      "@copilotkit/runtime-client-gql": ["apps/frontend/src/lib/copilotkit-stub.tsx"],
+      "@prisma/client": ["apps/frontend/src/lib/prisma-client-types.ts"]
+    }
+  },
+  "exclude": ["node_modules", "tmp"]
+}
